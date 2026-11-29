@@ -82,10 +82,10 @@ function openDish({ day, slot, dishId, pick }) {
   const el = sheet(`
     <h2 class="dish-title">${esc(d.naam)}</h2>
     <small>${d.kcal} kcal${sl ? ' · ' + esc(sl.name) : ''}${day ? ' · ' + esc(dayTitle(day)) : ''}</small>
-    <div class="section-title">Ingrediënten${d.lijst === 'Diner' ? ' voor 1 persoon' : ''}</div>
+    <div class="section-title">Ingrediënten${d.soort === 'gezin' ? ' van het gezinsgerecht' : d.lijst === 'Diner' ? ' voor 1 persoon' : ''}</div>
     <ul class="ingl">${d.ingredienten.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
     ${d.bereiding.length ? `<div class="section-title">Bereiding</div><ol class="steps">${d.bereiding.map(s => `<li>${esc(s.replace(/^\d+\.\s*/, ''))}</li>`).join('')}</ol>` : ''}
-    <p class="hint">${d.soort === 'protein' ? 'Protein volume · ' : 'Uit Bakje Geluk '}${esc(d.bronnen.join(', '))}</p>
+    <p class="hint">${{ protein: 'Protein volume · ', gezin: 'Gezinsdiner, kcal van jouw portie · ' }[d.soort] || 'Uit Bakje Geluk '}${esc(d.bronnen.join(', '))}</p>
     ${pick ? '<button class="btn" id="pick" type="button">Kiezen</button>' : ''}
     ${planned ? `<button class="btn${on ? ' ghost' : ''}" id="eat" type="button">${on ? 'Toch niet gegeten' : 'Gegeten, zet in dagboek'}</button>
       <button class="btn ghost" id="other" type="button">Ander gerecht kiezen</button>
@@ -111,12 +111,15 @@ function openPicker(day, slot) {
   const sl = slotOf(slot);
   let sort = 'naam';
   const room = goals().kcal - plannedKcal(day, slot);
-  const both = new Set(bg().list.map(soortOf)).size > 1;
-  if (!both) pickSoort = 'alle';
+  // Alleen de soorten die bij dit eetmoment voorkomen; "Gezin" bestaat bijvoorbeeld alleen bij het diner.
+  const kinds = [['bakjegeluk', 'Bakje Geluk'], ['protein', 'Protein'], ['gezin', 'Gezin']]
+    .filter(([k]) => bg().list.some(d => d.lijst === sl.lijst && soortOf(d) === k));
+  if (!kinds.some(([k]) => k === pickSoort)) pickSoort = 'alle';
+  const segCls = { 3: ' three', 2: ' two' }[kinds.length + 1] || '';
   const el = screen(sl.name, `
     <p class="muted pick-info">${esc(dayTitle(day))} · nog <b class="num">${r0(room)}</b> kcal ruimte in je dagdoel</p>
     <form class="search" id="sf"><input id="q" type="search" placeholder="Zoek op naam of ingrediënt" enterkeyhint="search" autocomplete="off"></form>
-    ${both ? `<div class="seg three" id="soort">${[['alle', 'Alles'], ['bakjegeluk', 'Bakje Geluk'], ['protein', 'Protein']]
+    ${kinds.length > 1 ? `<div class="seg${segCls}" id="soort">${[['alle', 'Alles'], ...kinds]
       .map(([k, t]) => `<button type="button" data-k="${k}" class="${k === pickSoort ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
     <div class="seg two" id="sort"><button type="button" data-s="naam" class="on">Op naam</button><button type="button" data-s="kcal">Minste kcal</button></div>
     <div class="list" id="lst" style="margin-top:14px"></div>`);
