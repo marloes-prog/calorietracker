@@ -58,6 +58,20 @@ Persoonlijke calorietracker van Marloes, als PWA op haar Android-telefoon. Allee
   "... invullen" zet ze op weekdag in de getoonde week en vraagt bevestiging als er iets vervangen wordt.
   Extra's uit het plan (lunchtoetje, wrap, wijn) staan niet in het bestand; die logt Marloes zelf.
 
+## Toevoegscherm: drie tegels (2026-11-29)
+
+- Marloes wilde bij het invullen een gerecht uit de lijsten kunnen kiezen; het weekmenu is voor vooruit plannen.
+  Daarom drie tegels: **Scannen** (sheet met Barcode/Etiket), **Zelf invoeren**, **Maaltijden**. Bij een
+  ingrediënt kiezen voor een eigen maaltijd alleen de eerste twee.
+- Maaltijden (`openMeals` in weekmenu.js): knop "Maaltijd maken" (de oude vierde tegel), zoeken op naam en
+  ingrediënt, filter Alles/Eigen/Bakje Geluk/Protein/Gezin. Gerechten van het eetmoment bovenaan, de rest onder
+  "Andere eetmomenten": tomatensoep staat bij Lunch en moet ook bij diner te kiezen zijn. Gezinsdiners horen
+  erbij (Marloes, 2026-11-29).
+- Ook de gewone zoekbalk toont passende gerechten (alleen op naam, max. 20) onder "Maaltijden".
+- Een gekozen gerecht wordt een dagboekregel met `menu: {dishId}` en `qty` = 100 × porties. Staat het gerecht
+  vandaag gepland bij hetzelfde eetmoment en is het nog niet afgevinkt, dan krijgt de regel ook `slot` en telt
+  hij als afgevinkt. Regels zonder slot open je in `openDish({entry})` om porties te wijzigen of te verwijderen.
+
 ## Bij een wijziging
 
 1. Verhoog `VERSION` in `docs/sw.js` én `APP_VERSION` in `docs/app.js` (zelfde waarde).

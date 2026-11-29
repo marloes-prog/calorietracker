@@ -72,16 +72,22 @@ function menuTodayHtml(day) {
     }).join('')}</ul></section>`;
 }
 
-// Details van een gerecht. Met day+slot hoort het bij de planning; met pick kies je het.
-function openDish({ day, slot, dishId, pick }) {
+// Details van een gerecht. Met day+slot hoort het bij de planning; met pick kies je het;
+// met add (een eetmoment) zet je het in het dagboek; met entry pas je een dagboekregel aan.
+function openDish({ day, slot, dishId, pick, add, entry }) {
   const d = bg().byId[dishId] || dishAt(day, slot);
   if (!d) return toast('Dit gerecht staat niet meer in je weekmenu-bestand');
   const sl = slotOf(slot);
   const planned = day && plan()[day]?.[slot] === d.id;
   const on = planned && !!eatenEntry(day, slot);
+  const log = add || entry;
   const el = sheet(`
     <h2 class="dish-title">${esc(d.naam)}</h2>
     <small>${d.kcal} kcal${sl ? ' · ' + esc(sl.name) : ''}${day ? ' · ' + esc(dayTitle(day)) : ''}</small>
+    ${log ? `<label class="field">Porties<input id="por" type="text" inputmode="decimal" value="${fmtIn(entry ? entry.qty / 100 : 1)}" autocomplete="off"></label>
+      <p class="hint num" id="pk"></p>
+      <button class="btn" id="log" type="button">${entry ? 'Opslaan' : `Toevoegen aan ${esc(mealName(add))}`}</button>
+      ${entry ? '<button class="btn danger" id="del" type="button">Verwijderen</button>' : ''}` : ''}
     <div class="section-title">Ingrediënten${d.soort === 'gezin' ? ' van het gezinsgerecht' : d.lijst === 'Diner' ? ' voor 1 persoon' : ''}</div>
     <ul class="ingl">${d.ingredienten.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
     ${d.bereiding.length ? `<div class="section-title">Bereiding</div><ol class="steps">${d.bereiding.map(s => `<li>${esc(s.replace(/^\d+\.\s*/, ''))}</li>`).join('')}</ol>` : ''}
@@ -100,6 +106,109 @@ function openDish({ day, slot, dishId, pick }) {
     save();
     closeLayers(1, () => { refresh(); toast('Weggehaald'); });
   });
+  if (log) {
+    const por = $('#por', el);
+    const show = () => { $('#pk', el).textContent = num(por.value) > 0 ? `${r0(d.kcal * num(por.value))} kcal` : ''; };
+    por.addEventListener('input', show);
+    show();
+    $('#log', el).addEventListener('click', () => {
+      const p = num(por.value);
+      if (!(p > 0)) return toast('Vul in hoeveel porties je eet');
+      if (entry) entry.qty = 100 * p;
+      else logDish(d, add, p);
+      save();
+      persistOnce();
+      closeAll(() => toast(entry ? 'Opgeslagen' : `Toegevoegd aan ${mealName(add)}`));
+    });
+    $('#del', el)?.addEventListener('click', () => {
+      S.diary[cur] = (S.diary[cur] || []).filter(x => x !== entry);
+      if (!S.diary[cur].length) delete S.diary[cur];
+      save();
+      closeAll(() => toast('Verwijderd'));
+    });
+  }
+  openLayer(el);
+}
+
+// Een gerecht als één dagboekregel met alleen de kcal (per portie, qty 100 = 1 portie).
+// Staat het vandaag op het weekmenu bij dit eetmoment en is het nog niet afgevinkt, dan telt dit als afvinken.
+function logDish(d, meal, porties) {
+  const slot = SLOTS.find(sl => sl.meal === meal && plan()[cur]?.[sl.id] === d.id && !eatenEntry(cur, sl.id))?.id;
+  (S.diary[cur] ||= []).push({
+    id: uid(), t: Date.now(), meal, name: d.naam, brand: '', unit: 'g', qty: 100 * porties, serving: null,
+    n: { kcal: d.kcal }, menu: slot ? { slot, dishId: d.id } : { dishId: d.id },
+  });
+}
+
+// ---------- Maaltijden kiezen bij het invullen ----------
+// Eigen maaltijden plus alle gerechten uit het weekmenu-bestand, die van dit eetmoment bovenaan.
+const MEAL_LISTS = { breakfast: ['Ontbijt'], lunch: ['Lunch'], dinner: ['Diner'], snack: ['Tussendoortje', 'Bakje Geluk'] };
+const SOORT_NAME = { bakjegeluk: 'Bakje Geluk', protein: 'Protein', gezin: 'Gezin' };
+const soortName = id => (bg().byId[id] ? SOORT_NAME[soortOf(bg().byId[id])] : 'Weekmenu');
+function dishesFor(meal, keep) {
+  const own = MEAL_LISTS[meal] || [];
+  return bg().list.filter(keep)
+    .sort((a, b) => own.includes(b.lijst) - own.includes(a.lijst) || a.naam.localeCompare(b.naam, 'nl'));
+}
+function dishItemHtml(d) {
+  return `<div class="item" data-dish="${esc(d.id)}"><div class="thumb">${SLOTS.find(s => s.lijst === d.lijst)?.icon || '🍽️'}</div>
+    <div class="t"><b>${esc(d.naam)}</b><small>${d.kcal} kcal · ${esc(d.lijst)} · ${SOORT_NAME[soortOf(d)]}</small></div>
+    <span class="plus">${ic('plus')}</span></div>`;
+}
+
+let mealsSoort = 'alle'; // onthouden tussen keren, net als in de weekmenu-kiezer
+function openMeals(meal) {
+  const kinds = [['alle', 'Alles'], ['eigen', 'Eigen'], ...Object.entries(SOORT_NAME)]
+    .filter(([k]) => k === 'alle' || k === 'eigen' || bg().list.some(d => soortOf(d) === k));
+  if (!kinds.some(([k]) => k === mealsSoort)) mealsSoort = 'alle';
+  const left = goals().kcal - total(S.diary[cur] || []).kcal;
+  const el = screen('Maaltijden', `
+    <p class="muted pick-info">Voor ${esc(mealName(meal).toLowerCase())} · nog <b class="num">${r0(left)}</b> kcal over vandaag</p>
+    <button class="btn ghost slim" id="make" type="button">${ic('plus')} Maaltijd maken</button>
+    <form class="search" id="sf"><input id="q" type="search" placeholder="Zoek op naam of ingrediënt" enterkeyhint="search" autocomplete="off"></form>
+    <div class="seg auto" id="soort">${kinds.map(([k, t]) => `<button type="button" data-k="${k}" class="${k === mealsSoort ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div id="lst"></div>`);
+  const q = $('#q', el);
+  const section = (title, html) => `<div class="section-title">${title}</div><div class="list">${html}</div>`;
+  const draw = () => {
+    const term = norm(q.value.trim());
+    const match = s => !term || norm(s).includes(term);
+    let html = '';
+    if (mealsSoort === 'alle' || mealsSoort === 'eigen') {
+      const recipes = Object.values(S.recipes).filter(r => match(r.name)).sort((a, b) => (b.used || 0) - (a.used || 0));
+      if (recipes.length) html += section('Mijn maaltijden', recipes.map(recipeItemHtml).join(''));
+    }
+    if (mealsSoort !== 'eigen') {
+      const own = MEAL_LISTS[meal] || [];
+      const dishes = dishesFor(meal, d => (mealsSoort === 'alle' || soortOf(d) === mealsSoort)
+        && match(`${d.naam} ${d.ingredienten.join(' ')}`));
+      const here = dishes.filter(d => own.includes(d.lijst)), rest = dishes.filter(d => !own.includes(d.lijst));
+      if (here.length) html += section(`Bij ${esc(mealName(meal).toLowerCase())}`, here.map(dishItemHtml).join(''));
+      if (rest.length) html += section('Andere eetmomenten', rest.map(dishItemHtml).join(''));
+    }
+    if (!bg().list.length && mealsSoort !== 'eigen') html += `<div class="notice">Lees de weekmenu's in via Profiel,
+      dan staan hier ook alle Bakje Geluk-, protein- en gezinsgerechten.</div>`;
+    $('#lst', el).innerHTML = html || `<div class="list" style="margin-top:14px"><div class="empty">${mealsSoort === 'eigen' && !term
+      ? 'Nog geen eigen maaltijden. Tik op Maaltijd maken.' : 'Niets gevonden.'}</div></div>`;
+  };
+  el._refresh = draw;
+  q.addEventListener('input', draw);
+  $('#sf', el).addEventListener('submit', e => { e.preventDefault(); q.blur(); });
+  $('#soort', el).addEventListener('click', e => {
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    mealsSoort = b.dataset.k;
+    el.querySelectorAll('#soort button').forEach(x => x.classList.toggle('on', x === b));
+    draw();
+  });
+  $('#make', el).addEventListener('click', () => openRecipe({ meal }));
+  $('#lst', el).addEventListener('click', e => {
+    const rec = e.target.closest('[data-recipe]');
+    if (rec) return openRecipe({ recipe: S.recipes[rec.dataset.recipe], meal });
+    const dish = e.target.closest('[data-dish]');
+    if (dish) openDish({ dishId: dish.dataset.dish, add: meal });
+  });
+  draw();
   openLayer(el);
 }
 

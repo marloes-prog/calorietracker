@@ -2,7 +2,7 @@
 
 // ---------- Basis ----------
 const KEY = 'calorietracker.v1';
-const APP_VERSION = '2026-11-29-3'; // gelijk houden met VERSION in sw.js
+const APP_VERSION = '2026-11-29-4'; // gelijk houden met VERSION in sw.js
 const OFF = 'https://world.openfoodfacts.org';
 const OFF_FIELDS = 'code,product_name,product_name_nl,brands,nutriments,serving_size,serving_quantity,image_front_small_url,quantity,product_quantity_unit';
 
@@ -148,7 +148,10 @@ const thumb = f => f.img
   ? `<img class="thumb" src="${esc(f.img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
   : '<div class="thumb">🍽️</div>';
 function amountLabel(e) {
-  if (e.menu) return 'Bakje Geluk weekmenu';
+  if (e.menu) {
+    const p = e.qty / 100;
+    return `${p === 1 && e.menu.slot ? 'Weekmenu' : `${fmtN(p)} ${p === 1 ? 'portie' : 'porties'}`} · ${soortName(e.menu.dishId)}`;
+  }
   if (e.recipe) {
     const { eaten, portions } = e.recipe;
     return `${fmtN(eaten)} ${eaten === 1 ? 'portie' : 'porties'}${portions !== 1 ? ` van ${fmtN(portions)}` : ''}`;
@@ -240,7 +243,8 @@ $('#app').addEventListener('click', e => {
   if (a.dataset.md) return openDish({ day: cur, slot: a.dataset.md });
   if (a.dataset.entry) {
     const entry = (S.diary[cur] || []).find(x => x.id === a.dataset.entry);
-    if (entry?.menu) openDish({ day: cur, slot: entry.menu.slot, dishId: entry.menu.dishId });
+    if (entry?.menu?.slot) openDish({ day: cur, slot: entry.menu.slot, dishId: entry.menu.dishId });
+    else if (entry?.menu) openDish({ dishId: entry.menu.dishId, entry });
     else if (entry?.recipe) openRecipe({ entry });
     else if (entry) openPortion({ entry });
     return;
@@ -437,11 +441,10 @@ function openAdd(meal, pick = null) {
   const el = screen(pick ? 'Ingrediënt kiezen' : `${mealName(meal)} toevoegen`, `
     <form class="search" id="sf"><input id="q" type="search" placeholder="Zoek een product" enterkeyhint="search" autocomplete="off">
       <button class="icon-btn" aria-label="Zoeken">${ic('search')}</button></form>
-    <div class="tiles${pick ? '' : ' four'}">
-      <button class="tile" data-t="barcode"><span class="ic">${ic('barcode')}</span>Barcode scannen</button>
-      <button class="tile" data-t="label"><span class="ic">${ic('camera')}</span>Etiket scannen</button>
+    <div class="tiles${pick ? ' two' : ''}">
+      <button class="tile" data-t="scan"><span class="ic">${ic('barcode')}</span>Scannen</button>
       <button class="tile" data-t="manual"><span class="ic">${ic('pencil')}</span>Zelf invoeren</button>
-      ${pick ? '' : `<button class="tile" data-t="recipe"><span class="ic">${ic('bowl')}</span>Maaltijd maken</button>`}
+      ${pick ? '' : `<button class="tile" data-t="meals"><span class="ic">${ic('bowl')}</span>Maaltijden</button>`}
     </div>
     <div id="local"></div><div id="off"></div>`);
   const q = $('#q', el);
@@ -457,8 +460,11 @@ function openAdd(meal, pick = null) {
       .filter(f => !often.includes(f) && match(`${f.name} ${f.brand || ''}`))
       .sort((a, b) => (b.used || 0) - (a.used || 0))
       .slice(0, 30);
+    // Gerechten uit het weekmenu-bestand alleen bij zoeken, die van dit eetmoment eerst.
+    const dishes = term && !pick ? dishesFor(meal, d => norm(d.naam).includes(term)).slice(0, 20) : [];
     let html = '';
     if (recipes.length) html += section('Mijn maaltijden', recipes.map(recipeItemHtml).join(''));
+    if (dishes.length) html += section('Maaltijden', dishes.map(dishItemHtml).join(''));
     if (often.length) html += section(`Vaak bij ${mealName(meal).toLowerCase()}`, often.map(itemHtml).join(''));
     html += section(term ? 'Mijn producten' : 'Recent', foods.length ? foods.map(itemHtml).join('') : `<div class="empty">${term
       ? 'Niet in je eigen lijst. Druk op zoeken om Open Food Facts te doorzoeken.'
@@ -476,6 +482,8 @@ function openAdd(meal, pick = null) {
   el.addEventListener('click', e => {
     const rec = e.target.closest('[data-recipe]');
     if (rec) return openRecipe({ recipe: S.recipes[rec.dataset.recipe], meal });
+    const dish = e.target.closest('[data-dish]');
+    if (dish) return openDish({ dishId: dish.dataset.dish, add: meal });
     const item = e.target.closest('[data-food]');
     if (item) {
       const food = getFood(item.dataset.food);
@@ -486,14 +494,28 @@ function openAdd(meal, pick = null) {
     }
     const tile = e.target.closest('[data-t]');
     if (!tile) return;
-    if (tile.dataset.t === 'barcode') openScanner(meal);
-    if (tile.dataset.t === 'label') openFoodForm({ meal, scan: true });
+    if (tile.dataset.t === 'scan') openScanChoice(meal);
     if (tile.dataset.t === 'manual') openFoodForm({ meal });
-    if (tile.dataset.t === 'recipe') openRecipe({ meal });
+    if (tile.dataset.t === 'meals') openMeals(meal);
   });
   showLocal();
   if (pick) picking = { cb: pick, base: layers.length, el };
   openLayer(el, () => { if (picking?.el === el) picking = null; });
+}
+
+// Tegel "Scannen": kiezen tussen barcode en etiket.
+function openScanChoice(meal) {
+  const el = sheet(`<h2 class="dish-title">Scannen</h2>
+    <div class="tiles two">
+      <button class="tile" data-t="barcode"><span class="ic">${ic('barcode')}</span>Barcode</button>
+      <button class="tile" data-t="label"><span class="ic">${ic('camera')}</span>Etiket</button>
+    </div>`);
+  el.addEventListener('click', e => {
+    const t = e.target.closest('[data-t]')?.dataset.t;
+    if (t === 'barcode') closeLayers(1, () => openScanner(meal));
+    if (t === 'label') closeLayers(1, () => openFoodForm({ meal, scan: true }));
+  });
+  openLayer(el);
 }
 
 async function searchOFF(term, box) {
