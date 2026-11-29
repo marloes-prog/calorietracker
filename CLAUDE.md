@@ -53,8 +53,8 @@ Persoonlijke calorietracker van Marloes, als PWA op haar Android-telefoon. Allee
 - Boodschappen: diner x3 (2 volwassenen + 2 kinderen, kinderen tellen samen als 1). Overige eetmomenten x1.
 - Elio blijft los van de weekmenu's.
 - Sinds 2026-11-29 komt het bestand uit `../Protein recepten/` (`Weekmenu voor calorietracker.json`): Bakje
-  Geluk plus protein-recepten ("P · "), elk gerecht met `soort` (`bakjegeluk`/`protein`, ontbreekt = bakjegeluk).
-  De kiezer filtert daarop. Optioneel `weekmenus`: `[{naam, dagen: {getDay(): {slot: gerechtId}}}]`; de knop
+  Geluk plus protein-recepten ("P · ") en gezinsdiners ("G · ", kcal = Marloes' portie), elk gerecht met `soort`
+  (`bakjegeluk`/`protein`/`gezin`, ontbreekt = bakjegeluk). De kiezer toont alleen de soorten van dat eetmoment. Optioneel `weekmenus`: `[{naam, dagen: {getDay(): {slot: gerechtId}}}]`; de knop
   "... invullen" zet ze op weekdag in de getoonde week en vraagt bevestiging als er iets vervangen wordt.
   Extra's uit het plan (lunchtoetje, wrap, wijn) staan niet in het bestand; die logt Marloes zelf.
 
