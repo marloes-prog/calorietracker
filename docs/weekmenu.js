@@ -214,6 +214,7 @@ function openWeekMenu() {
         <button class="icon-btn" data-w="7" aria-label="Volgende week">${ic('right')}</button></div>
       <button class="btn ghost" id="shop" type="button">${ic('cart')} Boodschappenlijst</button>
       ${bg().weekmenus.map((m, i) => `<button class="btn ghost slim" data-fill="${i}" type="button">${ic('plus')} ${esc(m.naam)} invullen</button>`).join('')}
+      ${days.some(day => plan()[day]) ? `<button class="btn danger" id="clear" type="button">${ic('minus')} Week leegmaken</button>` : ''}
       ${days.map(day => {
         const tot = plannedKcal(day);
         return `<section class="card"><div class="day-head"><h3>${esc(dayTitle(day))}</h3>
@@ -234,6 +235,7 @@ function openWeekMenu() {
     if (e.target.closest('#shop')) return openShopping(wk);
     const f = e.target.closest('[data-fill]');
     if (f) return fillWeek(wk, bg().weekmenus[+f.dataset.fill], draw);
+    if (e.target.closest('#clear')) return clearWeek(wk, draw);
     const s = e.target.closest('[data-slot]');
     if (!s) return;
     if (dishAt(s.dataset.day, s.dataset.slot)) openDish({ day: s.dataset.day, slot: s.dataset.slot });
@@ -261,6 +263,18 @@ function fillWeek(wk, menu, done) {
   persistOnce();
   done();
   toast(`${menu.naam} ingevuld`);
+}
+
+// Alle geplande gerechten van de getoonde week weghalen. Wat al gegeten en in het dagboek staat blijft.
+function clearWeek(wk, done) {
+  const days = [...Array(7)].map((_, i) => shiftDay(wk, i)).filter(day => plan()[day]);
+  const n = days.reduce((s, day) => s + Object.keys(plan()[day]).length, 0);
+  if (!n || !confirm(`Alle ${n} gerechten van ${weekLabel(wk)} weghalen? Wat je al als gegeten hebt afgevinkt blijft in je dagboek.`)) return;
+  for (const day of days) delete plan()[day];
+  save();
+  persistOnce();
+  done();
+  toast('Week leeggemaakt');
 }
 
 // ---------- Boodschappen ----------
