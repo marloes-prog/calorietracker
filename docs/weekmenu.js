@@ -22,7 +22,7 @@ function bg() {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(BG_KEY)); } catch { }
     const list = d?.gerechten || [];
-    BG = { list, byId: Object.fromEntries(list.map(g => [g.id, g])) };
+    BG = { list, byId: Object.fromEntries(list.map(g => [g.id, g])), weekmenus: d?.weekmenus || [] };
   }
   return BG;
 }
@@ -85,7 +85,7 @@ function openDish({ day, slot, dishId, pick }) {
     <div class="section-title">Ingrediënten${d.lijst === 'Diner' ? ' voor 1 persoon' : ''}</div>
     <ul class="ingl">${d.ingredienten.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
     ${d.bereiding.length ? `<div class="section-title">Bereiding</div><ol class="steps">${d.bereiding.map(s => `<li>${esc(s.replace(/^\d+\.\s*/, ''))}</li>`).join('')}</ol>` : ''}
-    <p class="hint">Uit Bakje Geluk ${esc(d.bronnen.join(', '))}</p>
+    <p class="hint">${d.soort === 'protein' ? 'Protein volume · ' : 'Uit Bakje Geluk '}${esc(d.bronnen.join(', '))}</p>
     ${pick ? '<button class="btn" id="pick" type="button">Kiezen</button>' : ''}
     ${planned ? `<button class="btn${on ? ' ghost' : ''}" id="eat" type="button">${on ? 'Toch niet gegeten' : 'Gegeten, zet in dagboek'}</button>
       <button class="btn ghost" id="other" type="button">Ander gerecht kiezen</button>
@@ -104,20 +104,28 @@ function openDish({ day, slot, dishId, pick }) {
 }
 
 // Een gerecht kiezen voor één eetmoment op één dag. Tik = kiezen, het rondje rechts = eerst bekijken.
+// Gerechten zonder soort komen uit het oude Bakje Geluk-bestand.
+const soortOf = d => d.soort || 'bakjegeluk';
+let pickSoort = 'alle'; // onthouden tussen keuzes, zodat je niet elke keer opnieuw filtert
 function openPicker(day, slot) {
   const sl = slotOf(slot);
   let sort = 'naam';
   const room = goals().kcal - plannedKcal(day, slot);
+  const both = new Set(bg().list.map(soortOf)).size > 1;
+  if (!both) pickSoort = 'alle';
   const el = screen(sl.name, `
     <p class="muted pick-info">${esc(dayTitle(day))} · nog <b class="num">${r0(room)}</b> kcal ruimte in je dagdoel</p>
     <form class="search" id="sf"><input id="q" type="search" placeholder="Zoek op naam of ingrediënt" enterkeyhint="search" autocomplete="off"></form>
+    ${both ? `<div class="seg three" id="soort">${[['alle', 'Alles'], ['bakjegeluk', 'Bakje Geluk'], ['protein', 'Protein']]
+      .map(([k, t]) => `<button type="button" data-k="${k}" class="${k === pickSoort ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
     <div class="seg two" id="sort"><button type="button" data-s="naam" class="on">Op naam</button><button type="button" data-s="kcal">Minste kcal</button></div>
     <div class="list" id="lst" style="margin-top:14px"></div>`);
   const q = $('#q', el);
   const draw = () => {
     const term = norm(q.value.trim());
     const list = bg().list
-      .filter(d => d.lijst === sl.lijst && (!term || norm(`${d.naam} ${d.ingredienten.join(' ')}`).includes(term)))
+      .filter(d => d.lijst === sl.lijst && (pickSoort === 'alle' || soortOf(d) === pickSoort)
+        && (!term || norm(`${d.naam} ${d.ingredienten.join(' ')}`).includes(term)))
       .sort((a, b) => (sort === 'kcal' ? a.kcal - b.kcal : 0) || a.naam.localeCompare(b.naam, 'nl'));
     $('#lst', el).innerHTML = list.length ? list.map(d => `<div class="item" data-d="${d.id}">
       <div class="t"><b>${esc(d.naam)}</b><small><span class="num${d.kcal > room ? ' over-txt' : ''}">${d.kcal} kcal</span> · ${esc(d.ingredienten.slice(0, 3).join(', '))}</small></div>
@@ -139,6 +147,13 @@ function openPicker(day, slot) {
     el.querySelectorAll('#sort button').forEach(x => x.classList.toggle('on', x === b));
     draw();
   });
+  $('#soort', el)?.addEventListener('click', e => {
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    pickSoort = b.dataset.k;
+    el.querySelectorAll('#soort button').forEach(x => x.classList.toggle('on', x === b));
+    draw();
+  });
   $('#lst', el).addEventListener('click', e => {
     const row = e.target.closest('[data-d]');
     if (!row) return;
@@ -150,12 +165,13 @@ function openPicker(day, slot) {
   openLayer(el);
 }
 
-// Inlezen van het bestand uit de map "Bakje Geluk weekmenu's" in Dropbox.
+// Inlezen van het bestand uit Dropbox: "Weekmenu voor calorietracker.json" in de map "Protein recepten"
+// (Bakje Geluk + protein-recepten + kant-en-klare weekmenu's). Het oude Bakje Geluk-bestand werkt ook nog.
 function menuImportHtml() {
-  const n = bg().list.length;
+  const n = bg().list.length, w = bg().weekmenus.length;
   return `<div class="form-card"><h3>Bakje Geluk weekmenu's</h3>
-    <p class="muted" style="font-size:14px;margin-top:4px">${n ? `${n} gerechten ingelezen.` : 'Nog niet ingelezen.'}
-      Kies het bestand <b>Bakje Geluk voor calorietracker.json</b>. De recepten blijven alleen op deze telefoon.</p>
+    <p class="muted" style="font-size:14px;margin-top:4px">${n ? `${n} gerechten${w ? ` en ${w} weekmenu's` : ''} ingelezen.` : 'Nog niet ingelezen.'}
+      Kies het bestand <b>Weekmenu voor calorietracker.json</b> uit de Dropbox-map Protein recepten. De recepten blijven alleen op deze telefoon.</p>
     <button class="btn ghost" id="bgimp" type="button">${n ? 'Opnieuw inlezen' : 'Bestand inlezen'}</button>
     <input type="file" id="bgf" hidden></div>`;
 }
@@ -167,7 +183,7 @@ function wireMenuImport(el, done) {
     try {
       const d = JSON.parse(await file.text());
       if (d?.soort !== 'bakjegeluk-weekmenus' || !Array.isArray(d.gerechten)) throw new Error();
-      localStorage.setItem(BG_KEY, JSON.stringify({ gerechten: d.gerechten }));
+      localStorage.setItem(BG_KEY, JSON.stringify({ gerechten: d.gerechten, weekmenus: d.weekmenus || [] }));
       BG = null;
       persistOnce();
       toast(`${d.gerechten.length} gerechten ingelezen`);
@@ -185,8 +201,8 @@ function openWeekMenu() {
   const box = $('#wm', el);
   const draw = () => {
     if (!bg().list.length) {
-      box.innerHTML = `<div class="notice">Lees eerst de Bakje Geluk weekmenu's in. Het bestand staat in Dropbox in de map
-        <b>Bakje Geluk weekmenu's</b>.</div>${menuImportHtml()}`;
+      box.innerHTML = `<div class="notice">Lees eerst de weekmenu's in. Het bestand staat in Dropbox in de map
+        <b>Protein recepten</b>.</div>${menuImportHtml()}`;
       wireMenuImport(box, draw);
       return;
     }
@@ -197,6 +213,7 @@ function openWeekMenu() {
         <b>${esc(weekLabel(wk))}</b>
         <button class="icon-btn" data-w="7" aria-label="Volgende week">${ic('right')}</button></div>
       <button class="btn ghost" id="shop" type="button">${ic('cart')} Boodschappenlijst</button>
+      ${bg().weekmenus.map((m, i) => `<button class="btn ghost slim" data-fill="${i}" type="button">${ic('plus')} ${esc(m.naam)} invullen</button>`).join('')}
       ${days.map(day => {
         const tot = plannedKcal(day);
         return `<section class="card"><div class="day-head"><h3>${esc(dayTitle(day))}</h3>
@@ -215,6 +232,8 @@ function openWeekMenu() {
     const w = e.target.closest('[data-w]');
     if (w) { wk = shiftDay(wk, +w.dataset.w); return draw(); }
     if (e.target.closest('#shop')) return openShopping(wk);
+    const f = e.target.closest('[data-fill]');
+    if (f) return fillWeek(wk, bg().weekmenus[+f.dataset.fill], draw);
     const s = e.target.closest('[data-slot]');
     if (!s) return;
     if (dishAt(s.dataset.day, s.dataset.slot)) openDish({ day: s.dataset.day, slot: s.dataset.slot });
@@ -222,6 +241,26 @@ function openWeekMenu() {
   });
   draw();
   openLayer(el);
+}
+
+// Een kant-en-klaar weekmenu (week A of B) in de getoonde week zetten. Dagen gaan op weekdag
+// (menu.dagen is geïndexeerd op getDay(), 0 = zondag), dus het klopt ook met een week die op zaterdag begint.
+// Alleen de eetmomenten uit het menu worden overschreven; tussendoortjes blijven staan.
+function fillWeek(wk, menu, done) {
+  const todo = [];
+  for (let i = 0; i < 7; i++) {
+    const day = shiftDay(wk, i);
+    for (const [slot, id] of Object.entries(menu.dagen[toDate(day).getDay()] || {})) {
+      if (bg().byId[id]) todo.push([day, slot, id]);
+    }
+  }
+  const replaced = todo.filter(([day, slot, id]) => plan()[day]?.[slot] && plan()[day][slot] !== id).length;
+  if (replaced && !confirm(`${replaced} gerechten in deze week worden vervangen door ${menu.naam}. Doorgaan?`)) return;
+  for (const [day, slot, id] of todo) (plan()[day] ||= {})[slot] = id;
+  save();
+  persistOnce();
+  done();
+  toast(`${menu.naam} ingevuld`);
 }
 
 // ---------- Boodschappen ----------
