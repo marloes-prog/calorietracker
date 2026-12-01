@@ -2,7 +2,7 @@
 
 // ---------- Basis ----------
 const KEY = 'calorietracker.v1';
-const APP_VERSION = '2026-12-01-1'; // gelijk houden met VERSION in sw.js
+const APP_VERSION = '2026-12-01-2'; // gelijk houden met VERSION in sw.js
 const OFF = 'https://world.openfoodfacts.org';
 const OFF_FIELDS = 'code,product_name,product_name_nl,brands,nutriments,serving_size,serving_quantity,image_front_small_url,quantity,product_quantity_unit';
 
@@ -133,7 +133,7 @@ function calcKcal(p) {
 }
 function goals(p = S.profile || DEFAULT_PROFILE) {
   const kcal = p.kcalOverride || calcKcal(p);
-  return { kcal, carbs: kcal * p.c / 100 / 4, protein: kcal * p.p / 100 / 4, fat: kcal * p.f / 100 / 9, pct: { carbs: p.c, protein: p.p, fat: p.f } };
+  return { kcal, carbs: kcal * p.c / 100 / 4, protein: kcal * p.p / 100 / 4, fat: kcal * p.f / 100 / 9 };
 }
 
 // ---------- Weergave ----------
@@ -179,9 +179,6 @@ function render() {
   const over = left < 0;
   const C = 2 * Math.PI * 62;
   const frac = Math.min(t.kcal / g.kcal, 1);
-  const kc = Object.fromEntries(MACROS.map(m => [m.k, t[m.k] * m.kcal]));
-  const kcSum = kc.carbs + kc.protein + kc.fat;
-  const pct = k => (kcSum ? Math.round(kc[k] / kcSum * 100) : 0);
 
   app.innerHTML = `
     <header class="topbar">
@@ -208,12 +205,6 @@ function render() {
           <div class="lbl">${m.l}</div>
           <div class="bar"><i style="width:${Math.min(100, t[m.k] / g[m.k] * 100)}%;background:${m.c}"></i></div>
           <small class="num">${r0(t[m.k])} / ${r0(g[m.k])} g</small></div>`).join('')}
-      </div>
-      <div class="split">
-        <div class="split-head"><span>Macroverdeling</span><small>% van je kcal · doel</small></div>
-        <div class="split-bar">${kcSum ? MACROS.map(m => `<i style="width:${kc[m.k] / kcSum * 100}%;background:${m.c}"></i>`).join('') : ''}</div>
-        <div class="legend">${MACROS.map(m => `<div><span><i class="dot" style="background:${m.c}"></i>${m.l}</span>
-          <small class="num"><b>${pct(m.k)}%</b> · doel ${g.pct[m.k]}%</small></div>`).join('')}</div>
       </div>
     </section>
     ${menuTodayHtml(cur)}

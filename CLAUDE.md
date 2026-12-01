@@ -56,10 +56,15 @@ Persoonlijke calorietracker van Marloes, als PWA op haar Android-telefoon. Allee
   invulvelden, vooraf ingevuld met het recept; wat afwijkt staat in `menu.qs` ({index: q}) en de regel heet dan
   "aangepast". Marloes wilde kunnen invullen dat ze meer of minder at, en dat de macro's meetellen in het dagtotaal.
 - `fillDishMacros()` vult oude regels (alleen kcal) aan zodra het bestand items heeft: bij het starten en na inlezen.
+  De gelogde kcal blijft staan, de macro's gaan naar verhouding mee.
+- Gezinsdiners: invulvelden volgen het recept, "Suggestie voor jouw bord" staat er alleen als tekst boven. Marloes
+  wil het recept aanhouden en zelf aanpassen (2026-12-01).
+- Dagoverzicht: alleen de macrobalkjes (gram / doel). Het blok "Macroverdeling" met procenten en doelpercentages
+  is weggehaald: twee keer macro's was dubbel, de balkjes vond Marloes duidelijker (2026-12-01).
 - Boodschappen: diner x3 (2 volwassenen + 2 kinderen, kinderen tellen samen als 1). Overige eetmomenten x1.
 - Elio blijft los van de weekmenu's.
 - Sinds 2026-11-29 komt het bestand uit `../Protein recepten/` (`Weekmenu voor calorietracker.json`): Bakje
-  Geluk plus protein-recepten ("P · ") en gezinsdiners ("G · ", kcal = Marloes' portie), elk gerecht met `soort`
+  Geluk plus protein-recepten ("P · ") en gezinsdiners ("G · ", sinds 2026-12-01 het recept per normale portie, met `bord` = jouw bord als suggestie), elk gerecht met `soort`
   (`bakjegeluk`/`protein`/`gezin`, ontbreekt = bakjegeluk). De kiezer toont alleen de soorten van dat eetmoment. Optioneel `weekmenus`: `[{naam, dagen: {getDay(): {slot: gerechtId}}}]`; de knop
   "... invullen" zet ze op weekdag in de getoonde week en vraagt bevestiging als er iets vervangen wordt.
   Extra's uit het plan (lunchtoetje, wrap, wijn) staan niet in het bestand; die logt Marloes zelf.

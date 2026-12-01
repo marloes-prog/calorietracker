@@ -94,14 +94,6 @@ small, .muted { color: var(--muted); font-weight: 600; }
 .bar i { display: block; height: 100%; border-radius: 8px; transition: width .5s ease; }
 .macro.over .bar i { background: var(--danger) !important; }
 
-.split { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
-.split-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; font-weight: 800; }
-.split-bar { display: flex; height: 10px; border-radius: 10px; overflow: hidden; background: var(--card-2); margin: 8px 0; gap: 2px; }
-.split-bar i { display: block; height: 100%; }
-.legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: 13px; }
-.legend span { display: flex; align-items: center; gap: 6px; font-weight: 800; }
-.legend small { display: block; margin: 2px 0 0 15px; }
-.legend b { color: var(--text); font-weight: 900; }
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
 
 /* Maaltijden */

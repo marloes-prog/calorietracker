@@ -48,12 +48,16 @@ function dishN(d, qs) {
   return n;
 }
 
-// Dagboekregels van vóór de macro's hadden alleen kcal. Zodra het bestand items heeft, vullen we ze aan.
+// Dagboekregels van vóór de macro's hadden alleen kcal. Zodra het bestand items heeft, vullen we ze aan,
+// in dezelfde verhouding, zodat de kcal blijft wat er gelogd is (gezinsdiners logden toen jouw portie).
 function fillDishMacros() {
   let changed = false;
   for (const day of Object.values(S.diary)) for (const e of day) {
     const d = e.menu && bg().byId[e.menu.dishId];
-    if (d?.items && e.n?.protein === undefined) { e.n = dishN(d, e.menu.qs); changed = true; }
+    if (!d?.items || e.n?.protein !== undefined) continue;
+    const n = dishN(d, e.menu.qs), f = e.n?.kcal && n.kcal ? e.n.kcal / n.kcal : 1;
+    e.n = Object.fromEntries(Object.entries(n).map(([k, v]) => [k, v * f]));
+    changed = true;
   }
   if (changed) save();
 }
@@ -112,8 +116,9 @@ function openDish({ day, slot, dishId, pick, add, entry }) {
   const el = sheet(`
     <h2 class="dish-title">${esc(d.naam)}</h2>
     <small>${d.kcal} kcal${sl ? ' · ' + esc(sl.name) : ''}${day ? ' · ' + esc(dayTitle(day)) : ''}</small>
+    ${d.bord ? `<p class="hint" style="text-align:left"><b>Suggestie voor jouw bord</b> (ca. ${d.bord.kcal} kcal, ${d.bord.eiwit} g eiwit): ${esc(d.bord.tekst.join('; '))}.</p>` : ''}
     ${log ? `<label class="field">Porties<input id="por" type="text" inputmode="decimal" value="${fmtIn(entry ? entry.qty / 100 : 1)}" autocomplete="off"></label>
-      ${items ? `<div class="section-title">${d.soort === 'gezin' ? 'Jouw bord' : 'Ingrediënten'} voor 1 portie</div>
+      ${items ? `<div class="section-title">Ingrediënten voor 1 portie</div>
         <div class="list" id="ing">${items.map((it, i) => (it.q == null ? '' : `<div class="ing" data-i="${i}">
           <div class="ing-top"><b>${esc(it.t)}</b><span class="k num"></span></div>
           <div class="ing-amt"><input type="text" inputmode="decimal" value="${fmtIn(qs[i] ?? it.q)}" data-q autocomplete="off" aria-label="${esc(it.t)}">
@@ -125,10 +130,10 @@ function openDish({ day, slot, dishId, pick, add, entry }) {
       <div class="result" id="result"></div>
       <button class="btn" id="log" type="button">${entry ? 'Opslaan' : `Toevoegen aan ${esc(mealName(add))}`}</button>
       ${entry ? '<button class="btn danger" id="del" type="button">Verwijderen</button>' : ''}` : ''}
-    ${items && d.soort !== 'gezin' ? '' : `<div class="section-title">Ingrediënten${d.soort === 'gezin' ? ' van het gezinsgerecht' : d.lijst === 'Diner' ? ' voor 1 persoon' : ''}</div>
+    ${items ? '' : `<div class="section-title">Ingrediënten${d.soort === 'gezin' && !d.items ? ' van het gezinsgerecht' : d.lijst === 'Diner' ? ' voor 1 persoon' : ''}</div>
     <ul class="ingl">${d.ingredienten.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`}
     ${d.bereiding.length ? `<div class="section-title">Bereiding</div><ol class="steps">${d.bereiding.map(s => `<li>${esc(s.replace(/^\d+\.\s*/, ''))}</li>`).join('')}</ol>` : ''}
-    <p class="hint">${{ protein: 'Protein volume · ', gezin: 'Gezinsdiner, kcal van jouw portie · ' }[d.soort] || 'Uit Bakje Geluk '}${esc(d.bronnen.join(', '))}</p>
+    <p class="hint">${{ protein: 'Protein volume · ', gezin: 'Gezinsdiner, ' }[d.soort] || 'Uit Bakje Geluk '}${esc(d.bronnen.join(', '))}</p>
     ${pick ? '<button class="btn" id="pick" type="button">Kiezen</button>' : ''}
     ${planned ? `<button class="btn${on ? ' ghost' : ''}" id="eat" type="button">${on ? 'Toch niet gegeten' : 'Gegeten, zet in dagboek'}</button>
       <button class="btn ghost" id="other" type="button">Ander gerecht kiezen</button>
