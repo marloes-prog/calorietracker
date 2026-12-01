@@ -2,7 +2,7 @@
 
 // ---------- Basis ----------
 const KEY = 'calorietracker.v1';
-const APP_VERSION = '2026-11-29-4'; // gelijk houden met VERSION in sw.js
+const APP_VERSION = '2026-12-01-1'; // gelijk houden met VERSION in sw.js
 const OFF = 'https://world.openfoodfacts.org';
 const OFF_FIELDS = 'code,product_name,product_name_nl,brands,nutriments,serving_size,serving_quantity,image_front_small_url,quantity,product_quantity_unit';
 
@@ -150,7 +150,7 @@ const thumb = f => f.img
 function amountLabel(e) {
   if (e.menu) {
     const p = e.qty / 100;
-    return `${p === 1 && e.menu.slot ? 'Weekmenu' : `${fmtN(p)} ${p === 1 ? 'portie' : 'porties'}`} · ${soortName(e.menu.dishId)}`;
+    return `${p === 1 && e.menu.slot ? 'Weekmenu' : `${fmtN(p)} ${p === 1 ? 'portie' : 'porties'}`}${e.menu.qs ? ', aangepast' : ''} · ${soortName(e.menu.dishId)}`;
   }
   if (e.recipe) {
     const { eaten, portions } = e.recipe;
@@ -243,8 +243,7 @@ $('#app').addEventListener('click', e => {
   if (a.dataset.md) return openDish({ day: cur, slot: a.dataset.md });
   if (a.dataset.entry) {
     const entry = (S.diary[cur] || []).find(x => x.id === a.dataset.entry);
-    if (entry?.menu?.slot) openDish({ day: cur, slot: entry.menu.slot, dishId: entry.menu.dishId });
-    else if (entry?.menu) openDish({ dishId: entry.menu.dishId, entry });
+    if (entry?.menu) openDish({ dishId: entry.menu.dishId, entry });
     else if (entry?.recipe) openRecipe({ entry });
     else if (entry) openPortion({ entry });
     return;
@@ -1308,6 +1307,7 @@ function persistOnce() {
 }
 
 // ---------- Start ----------
+fillDishMacros();
 render();
 
 // Updates: een geïnstalleerde app blijft vaak op de achtergrond open en laadt dan niet opnieuw.

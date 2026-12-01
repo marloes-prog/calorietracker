@@ -35,7 +35,30 @@ const weekLabel = wk => [wk, shiftDay(wk, 6)].map(k => toDate(k).toLocaleDateStr
 const plannedKcal = (day, except) => SLOTS.reduce((s, sl) => s + (sl.id !== except && dishAt(day, sl.id)?.kcal || 0), 0);
 const dayTitle = k => toDate(k).toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'short' });
 
-// Afvinken als gegeten: één dagboekregel met alleen de kcal uit het weekmenu. Nog een keer = weghalen.
+// Voedingswaarden van één portie. Het bestand geeft per ingrediënt de hoeveelheid voor 1 portie (q), gram per
+// eenheid (g) en kcal/eiwit/kh/vet per 100 g (n); "vast" telt per portie mee, los van de hoeveelheden.
+// qs = aangepaste hoeveelheden {index: q}. Oude bestanden zonder items geven alleen de kcal.
+const DN = ['kcal', 'protein', 'carbs', 'fat'];
+function dishN(d, qs) {
+  if (!d.items) return { kcal: d.kcal };
+  const n = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  const add = (v, f) => DN.forEach((k, j) => { n[k] += v[j] * f; });
+  d.items.forEach((it, i) => { if (it.q != null) add(it.n, (qs?.[i] ?? it.q) * it.g / 100); });
+  if (d.vast) add(d.vast, 1);
+  return n;
+}
+
+// Dagboekregels van vóór de macro's hadden alleen kcal. Zodra het bestand items heeft, vullen we ze aan.
+function fillDishMacros() {
+  let changed = false;
+  for (const day of Object.values(S.diary)) for (const e of day) {
+    const d = e.menu && bg().byId[e.menu.dishId];
+    if (d?.items && e.n?.protein === undefined) { e.n = dishN(d, e.menu.qs); changed = true; }
+  }
+  if (changed) save();
+}
+
+// Afvinken als gegeten: één dagboekregel met de waarden van 1 portie uit het weekmenu. Nog een keer = weghalen.
 function toggleEaten(day, slot) {
   const had = eatenEntry(day, slot);
   if (had) {
@@ -49,7 +72,7 @@ function toggleEaten(day, slot) {
   const sl = slotOf(slot);
   (S.diary[day] ||= []).push({
     id: uid(), t: Date.now(), meal: sl.meal, name: d.naam, brand: '', unit: 'g', qty: 100, serving: null,
-    n: { kcal: d.kcal }, menu: { slot, dishId: d.id },
+    n: dishN(d), menu: { slot, dishId: d.id },
   });
   save();
   persistOnce();
@@ -81,15 +104,29 @@ function openDish({ day, slot, dishId, pick, add, entry }) {
   const planned = day && plan()[day]?.[slot] === d.id;
   const on = planned && !!eatenEntry(day, slot);
   const log = add || entry;
+  // Bij toevoegen en aanpassen: per ingrediënt een invulveld, vooraf ingevuld met het recept.
+  const items = log && d.items?.some(it => it.q != null) ? d.items : null;
+  const qs = { ...(entry?.menu?.qs || {}) };
+  const unitText = it => (it.u === 'g' || it.u === 'ml' ? it.u : `${it.u} (${fmtN(it.g)} g)`);
+  const loose = items ? items.filter(it => it.q == null).map(it => it.t) : [];
   const el = sheet(`
     <h2 class="dish-title">${esc(d.naam)}</h2>
     <small>${d.kcal} kcal${sl ? ' · ' + esc(sl.name) : ''}${day ? ' · ' + esc(dayTitle(day)) : ''}</small>
     ${log ? `<label class="field">Porties<input id="por" type="text" inputmode="decimal" value="${fmtIn(entry ? entry.qty / 100 : 1)}" autocomplete="off"></label>
-      <p class="hint num" id="pk"></p>
+      ${items ? `<div class="section-title">${d.soort === 'gezin' ? 'Jouw bord' : 'Ingrediënten'} voor 1 portie</div>
+        <div class="list" id="ing">${items.map((it, i) => (it.q == null ? '' : `<div class="ing" data-i="${i}">
+          <div class="ing-top"><b>${esc(it.t)}</b><span class="k num"></span></div>
+          <div class="ing-amt"><input type="text" inputmode="decimal" value="${fmtIn(qs[i] ?? it.q)}" data-q autocomplete="off" aria-label="${esc(it.t)}">
+            <span class="u">${esc(unitText(it))}</span></div></div>`)).join('')}</div>
+        ${loose.length || d.vast ? `<p class="hint">${[loose.length ? `Zonder hoeveelheid: ${esc(loose.join(', '))}.` : '',
+          d.vast ? `Plus ${r0(d.vast[0])} kcal per portie voor wat niet te wegen is (sauzen, kleine dingen).` : ''].filter(Boolean).join(' ')}</p>` : ''}
+        <button class="link" id="reset" type="button">Hoeveelheden terug naar het recept</button>`
+        : d.items ? '' : '<p class="hint">Lees het nieuwe weekmenu-bestand in via Profiel, dan kun je hier de hoeveelheden aanpassen en tellen eiwit, koolhydraten en vet mee.</p>'}
+      <div class="result" id="result"></div>
       <button class="btn" id="log" type="button">${entry ? 'Opslaan' : `Toevoegen aan ${esc(mealName(add))}`}</button>
       ${entry ? '<button class="btn danger" id="del" type="button">Verwijderen</button>' : ''}` : ''}
-    <div class="section-title">Ingrediënten${d.soort === 'gezin' ? ' van het gezinsgerecht' : d.lijst === 'Diner' ? ' voor 1 persoon' : ''}</div>
-    <ul class="ingl">${d.ingredienten.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
+    ${items && d.soort !== 'gezin' ? '' : `<div class="section-title">Ingrediënten${d.soort === 'gezin' ? ' van het gezinsgerecht' : d.lijst === 'Diner' ? ' voor 1 persoon' : ''}</div>
+    <ul class="ingl">${d.ingredienten.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`}
     ${d.bereiding.length ? `<div class="section-title">Bereiding</div><ol class="steps">${d.bereiding.map(s => `<li>${esc(s.replace(/^\d+\.\s*/, ''))}</li>`).join('')}</ol>` : ''}
     <p class="hint">${{ protein: 'Protein volume · ', gezin: 'Gezinsdiner, kcal van jouw portie · ' }[d.soort] || 'Uit Bakje Geluk '}${esc(d.bronnen.join(', '))}</p>
     ${pick ? '<button class="btn" id="pick" type="button">Kiezen</button>' : ''}
@@ -108,14 +145,46 @@ function openDish({ day, slot, dishId, pick, add, entry }) {
   });
   if (log) {
     const por = $('#por', el);
-    const show = () => { $('#pk', el).textContent = num(por.value) > 0 ? `${r0(d.kcal * num(por.value))} kcal` : ''; };
+    // Alleen wat afwijkt van het recept bewaren; leeg = niets aangepast.
+    const changed = () => {
+      const o = {};
+      for (const [i, q] of Object.entries(qs)) if (q !== d.items[i].q) o[i] = q;
+      return Object.keys(o).length ? o : undefined;
+    };
+    const show = () => {
+      if (items) el.querySelectorAll('#ing [data-i]').forEach(row => {
+        const it = items[row.dataset.i];
+        $('.k', row).textContent = `${r0((qs[row.dataset.i] ?? it.q) * it.g / 100 * it.n[0])} kcal`;
+      });
+      const n = dishN(d, qs), p = num(por.value) > 0 ? num(por.value) : 0;
+      const v = Object.fromEntries(Object.entries(n).map(([k, x]) => [k, x * p]));
+      $('#result', el).innerHTML = `${donut(v)}<div class="rows">${d.items ? MACROS.map(m => `<div><i class="dot" style="background:${m.c}"></i><span>${m.l}</span><b class="num">${fmtN(v[m.k])} g</b></div>`).join('') : ''}
+        <div><small>${p === 1 ? 'Voor 1 portie' : `Voor ${fmtN(p)} porties`}${changed() ? ', aangepast' : ''}. Recept: ${d.kcal} kcal per portie</small></div></div>`;
+    };
     por.addEventListener('input', show);
+    $('#ing', el)?.addEventListener('input', e => {
+      if (!e.target.matches('[data-q]')) return;
+      const i = e.target.closest('[data-i]').dataset.i;
+      const q = num(e.target.value);
+      qs[i] = q >= 0 ? q : 0;
+      show();
+    });
+    $('#reset', el)?.addEventListener('click', () => {
+      for (const k of Object.keys(qs)) delete qs[k];
+      el.querySelectorAll('#ing [data-i]').forEach(row => { $('[data-q]', row).value = fmtIn(items[row.dataset.i].q); });
+      show();
+    });
     show();
     $('#log', el).addEventListener('click', () => {
       const p = num(por.value);
       if (!(p > 0)) return toast('Vul in hoeveel porties je eet');
-      if (entry) entry.qty = 100 * p;
-      else logDish(d, add, p);
+      const q = changed();
+      if (entry) {
+        entry.qty = 100 * p;
+        entry.n = dishN(d, q);
+        if (q) entry.menu.qs = q;
+        else delete entry.menu.qs;
+      } else logDish(d, add, p, q);
       save();
       persistOnce();
       closeAll(() => toast(entry ? 'Opgeslagen' : `Toegevoegd aan ${mealName(add)}`));
@@ -130,13 +199,15 @@ function openDish({ day, slot, dishId, pick, add, entry }) {
   openLayer(el);
 }
 
-// Een gerecht als één dagboekregel met alleen de kcal (per portie, qty 100 = 1 portie).
+// Een gerecht als één dagboekregel: n = waarden van 1 portie, qty 100 = 1 portie, menu.qs = aangepaste hoeveelheden.
 // Staat het vandaag op het weekmenu bij dit eetmoment en is het nog niet afgevinkt, dan telt dit als afvinken.
-function logDish(d, meal, porties) {
+function logDish(d, meal, porties, qs) {
   const slot = SLOTS.find(sl => sl.meal === meal && plan()[cur]?.[sl.id] === d.id && !eatenEntry(cur, sl.id))?.id;
+  const menu = slot ? { slot, dishId: d.id } : { dishId: d.id };
+  if (qs) menu.qs = qs;
   (S.diary[cur] ||= []).push({
     id: uid(), t: Date.now(), meal, name: d.naam, brand: '', unit: 'g', qty: 100 * porties, serving: null,
-    n: { kcal: d.kcal }, menu: slot ? { slot, dishId: d.id } : { dishId: d.id },
+    n: dishN(d, qs), menu,
   });
 }
 
@@ -297,6 +368,7 @@ function wireMenuImport(el, done) {
       if (d?.soort !== 'bakjegeluk-weekmenus' || !Array.isArray(d.gerechten)) throw new Error();
       localStorage.setItem(BG_KEY, JSON.stringify({ gerechten: d.gerechten, weekmenus: d.weekmenus || [] }));
       BG = null;
+      fillDishMacros();
       persistOnce();
       toast(`${d.gerechten.length} gerechten ingelezen`);
       done?.();

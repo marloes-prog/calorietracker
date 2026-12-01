@@ -314,6 +314,7 @@ details.nutr summary { cursor: pointer; font-weight: 800; color: var(--muted); p
   padding: 0 12px; font-weight: 800; font-size: 15px; color: var(--text); min-width: 0; width: 100%;
 }
 .ing-amt input:focus, .ing-amt select:focus { outline: 2px solid var(--primary); }
+.ing-amt .u { align-self: center; color: var(--muted); font-size: 14px; font-weight: 700; }
 .check { display: flex; align-items: center; gap: 10px; margin-top: 16px; font-size: 14px; font-weight: 700; }
 .check input { width: 22px; height: 22px; accent-color: var(--primary); flex: none; }
 

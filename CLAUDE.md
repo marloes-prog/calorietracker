@@ -49,7 +49,13 @@ Persoonlijke calorietracker van Marloes, als PWA op haar Android-telefoon. Allee
   een hash van lijst en naam, zodat een planning blijft kloppen na opnieuw inlezen.
 - De recepten zijn betaalde content en de repo is publiek. Ze komen dus **nooit** in de repo: de app leest
   eenmalig een bestand in (gemaakt in `../Bakje Geluk weekmenu's/`) en bewaart het alleen op de telefoon.
-- Een gegeten gerecht wordt één dagboekregel met de kcal uit het weekmenu, zonder macro's.
+- Een gegeten gerecht wordt één dagboekregel: `n` = kcal, eiwit, kh en vet van 1 portie (`dishN`), `qty` = 100 ×
+  porties. Sinds 2026-12-01 heeft elk gerecht `items` (per ingrediënt `q` hoeveelheid voor 1 portie, `u` eenheid,
+  `g` gram per eenheid, `n` [kcal, eiwit, kh, vet] per 100 g; zonder `q` = alleen tekst) en soms `vast` (per
+  portie, los van de hoeveelheden). Bij toevoegen en bij tikken op een dagboekregel staan de hoeveelheden in
+  invulvelden, vooraf ingevuld met het recept; wat afwijkt staat in `menu.qs` ({index: q}) en de regel heet dan
+  "aangepast". Marloes wilde kunnen invullen dat ze meer of minder at, en dat de macro's meetellen in het dagtotaal.
+- `fillDishMacros()` vult oude regels (alleen kcal) aan zodra het bestand items heeft: bij het starten en na inlezen.
 - Boodschappen: diner x3 (2 volwassenen + 2 kinderen, kinderen tellen samen als 1). Overige eetmomenten x1.
 - Elio blijft los van de weekmenu's.
 - Sinds 2026-11-29 komt het bestand uit `../Protein recepten/` (`Weekmenu voor calorietracker.json`): Bakje
@@ -70,7 +76,8 @@ Persoonlijke calorietracker van Marloes, als PWA op haar Android-telefoon. Allee
 - Ook de gewone zoekbalk toont passende gerechten (alleen op naam, max. 20) onder "Maaltijden".
 - Een gekozen gerecht wordt een dagboekregel met `menu: {dishId}` en `qty` = 100 × porties. Staat het gerecht
   vandaag gepland bij hetzelfde eetmoment en is het nog niet afgevinkt, dan krijgt de regel ook `slot` en telt
-  hij als afgevinkt. Regels zonder slot open je in `openDish({entry})` om porties te wijzigen of te verwijderen.
+  hij als afgevinkt. Elke gerechtregel (ook afgevinkt uit het weekmenu) opent `openDish({entry})` om porties en
+  hoeveelheden te wijzigen of te verwijderen.
 
 ## Bij een wijziging
 
@@ -96,6 +103,8 @@ Persoonlijke calorietracker van Marloes, als PWA op haar Android-telefoon. Allee
 - Barcode slecht scherp: de browser kiest vaak de groothoeklens. De scanner kiest daarom de camera met "0" in
   de naam, zoomt standaard 2× in, stelt scherp bij tikken en onthoudt camera en zoom in `localStorage`.
   Niet te testen met de nepcamera van headless Chrome; alleen op de telefoon zelf.
+- `.tmp/test_maaltijden.py` test gerechten met hoeveelheden en macro's (Playwright). Het serveert `docs/` zelf via
+  `ctx.route`, want een lokale webserver starten wordt in deze omgeving geweigerd (2026-12-01).
 - Headless Chrome voor tests: gebruik een profielmap op een lang pad (niet `MARLOE~1`), anders faalt
   CacheStorage en lijkt de service worker kapot. Gooi het profiel weg tussen runs, anders test je oude JS.
 - Bestandskiezer op Android: met `accept="application/json,.json"` is een .json uit Dropbox of Downloads
